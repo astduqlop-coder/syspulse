@@ -6,7 +6,7 @@ import os
 import platform
 import socket
 import time
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -17,6 +17,10 @@ from app.config import Settings
 
 _MIB = 1024 * 1024
 _GIB = 1024**3
+_DEFAULT_OS_RELEASE_PATHS: tuple[Path, ...] = (
+    Path("/host/etc/os-release"),
+    Path("/etc/os-release"),
+)
 
 
 def _strip_wrapping_quotes(value: str) -> str:
@@ -27,14 +31,9 @@ def _strip_wrapping_quotes(value: str) -> str:
     return stripped
 
 
-def read_os_pretty_name(os_release_path: Path = Path("/etc/os-release")) -> str:
-    """Read a human-readable OS name from os-release with platform fallback."""
+def _extract_os_pretty_name(content: str) -> str:
+    """Extract PRETTY_NAME or NAME + VERSION from os-release content."""
     fields: dict[str, str] = {}
-    try:
-        content = os_release_path.read_text(encoding="utf-8", errors="replace")
-    except OSError:
-        return f"{platform.system()} {platform.release()}"
-
     for raw_line in content.splitlines():
         line = raw_line.strip()
         if not line or line.startswith("#") or "=" not in line:
@@ -48,16 +47,31 @@ def read_os_pretty_name(os_release_path: Path = Path("/etc/os-release")) -> str:
 
     name = fields.get("NAME", "").strip()
     version = fields.get("VERSION", "").strip()
-    combined = f"{name} {version}".strip()
-    if combined:
-        return combined
+    return f"{name} {version}".strip()
+
+
+def read_os_pretty_name(
+    os_release_path: Path | None = None,
+    *,
+    os_release_paths: Sequence[Path] = _DEFAULT_OS_RELEASE_PATHS,
+) -> str:
+    """Read a human-readable OS name from os-release with platform fallback."""
+    candidates = (os_release_path,) if os_release_path is not None else os_release_paths
+    for candidate in candidates:
+        try:
+            content = candidate.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        pretty_name = _extract_os_pretty_name(content)
+        if pretty_name:
+            return pretty_name
 
     return f"{platform.system()} {platform.release()}"
 
 
 def collect_metrics(
     settings: Settings,
-    os_release_path: Path = Path("/etc/os-release"),
+    os_release_path: Path | None = None,
 ) -> dict[str, Any]:
     """Collect host system metrics as a JSON-serializable dictionary."""
     vm = psutil.virtual_memory()

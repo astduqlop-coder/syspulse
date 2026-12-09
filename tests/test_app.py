@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import platform
 import socket
 from pathlib import Path
 
@@ -127,7 +128,11 @@ def test_dashboard_html_security_and_escaping() -> None:
     assert response.headers["x-content-type-options"] == "nosniff"
     assert response.headers["x-frame-options"] == "DENY"
     assert response.headers["referrer-policy"] == "no-referrer"
-    assert "default-src 'self'" in response.headers["content-security-policy"]
+    csp = response.headers["content-security-policy"]
+    assert "default-src 'self'" in csp
+    assert "base-uri 'none'" in csp
+    assert "form-action 'none'" in csp
+    assert "frame-ancestors 'none'" in csp
 
     html_text = response.text
     assert "fetch('/api/metrics'" in html_text
@@ -179,6 +184,39 @@ def test_settings_invalid_log_level_and_env_and_node_label() -> None:
 
     with pytest.raises(ValueError, match="SYSPULSE_NODE_LABEL"):
         Settings.from_env({"SYSPULSE_NODE_LABEL": "x" * 129})
+
+
+@pytest.mark.parametrize(
+    "bad_host",
+    ["127.0.0.1\r", "127.0.0.1\n", "127.0.0.1\0", "127.0.0.1\x1f", "0.0.0.0 bad"],
+)
+def test_settings_invalid_host(bad_host: str) -> None:
+    with pytest.raises(ValueError, match="SYSPULSE_HOST"):
+        Settings.from_env({"SYSPULSE_HOST": bad_host})
+
+
+def test_read_os_pretty_name_precedence(tmp_path: Path) -> None:
+    host_file = tmp_path / "host-os-release"
+    container_file = tmp_path / "container-os-release"
+
+    host_file.write_text('PRETTY_NAME="Ubuntu 26.04.1 LTS"\n', encoding="utf-8")
+    container_file.write_text('PRETTY_NAME="Alpine Linux v3.21"\n', encoding="utf-8")
+    assert (
+        read_os_pretty_name(os_release_paths=(host_file, container_file))
+        == "Ubuntu 26.04.1 LTS"
+    )
+
+    host_file.unlink()
+    assert (
+        read_os_pretty_name(os_release_paths=(host_file, container_file))
+        == "Alpine Linux v3.21"
+    )
+
+    container_file.unlink()
+    assert (
+        read_os_pretty_name(os_release_paths=(host_file, container_file))
+        == f"{platform.system()} {platform.release()}"
+    )
 
 
 def test_create_app_no_duplicate_handlers_and_docs_disabled() -> None:

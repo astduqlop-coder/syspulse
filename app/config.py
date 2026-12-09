@@ -40,7 +40,11 @@ class Settings:
     def __post_init__(self) -> None:
         if not isinstance(self.host, str):
             raise TypeError("SYSPULSE_HOST must be a string")
+        if any(ord(ch) < 32 or ord(ch) == 127 for ch in self.host):
+            raise ValueError("SYSPULSE_HOST must not contain control characters")
         host = self.host.strip() or "0.0.0.0"
+        if any(ch.isspace() for ch in host):
+            raise ValueError("SYSPULSE_HOST must not contain whitespace")
 
         if isinstance(self.port, bool) or not isinstance(self.port, int) or not (1 <= self.port <= 65535):
             raise ValueError("SYSPULSE_PORT must be an integer between 1 and 65535")

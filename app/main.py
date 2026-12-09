@@ -23,7 +23,8 @@ _SECURITY_HEADERS: dict[str, str] = {
     "Referrer-Policy": "no-referrer",
     "Content-Security-Policy": (
         "default-src 'self'; style-src 'unsafe-inline'; "
-        "script-src 'unsafe-inline'; connect-src 'self'"
+        "script-src 'unsafe-inline'; connect-src 'self'; "
+        "base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
     ),
 }
 

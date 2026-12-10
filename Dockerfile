@@ -6,6 +6,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /build
 
+# hadolint ignore=DL3018
 RUN apk add --no-cache build-base linux-headers && \
     python -m venv /opt/venv
 
@@ -28,7 +29,7 @@ RUN addgroup -g 10001 -S syspulse && \
 COPY --from=builder --chown=syspulse:syspulse /opt/venv /opt/venv
 COPY --chown=syspulse:syspulse app ./app
 
-USER syspulse
+USER 10001:10001
 
 EXPOSE 8000
 
